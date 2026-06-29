@@ -21,6 +21,7 @@ export const sceneHeight = 900
 type SceneFactoryOptions = {
   gui?: GUI
   onLoadProgress?: (progress: number) => void
+  onSwitchMachine?: (machineId: string) => void
   spriteFactory: SpriteFactory
 }
 
@@ -37,7 +38,7 @@ type AgentInfoPanel = {
   showRole: (role: AgentRoleProfile, x: number, y: number) => void
 }
 
-export function useScene({ gui, onLoadProgress, spriteFactory }: SceneFactoryOptions) {
+export function useScene({ gui, onLoadProgress, onSwitchMachine, spriteFactory }: SceneFactoryOptions) {
   const textureLoader = useActionTextures()
   let layoutWidth = sceneWidth
   let layoutHeight = sceneHeight
@@ -380,6 +381,95 @@ export function useScene({ gui, onLoadProgress, spriteFactory }: SceneFactoryOpt
     target.addChild(label)
   }
 
+  function createMachineDock(): Container {
+    const dock = new Container()
+    const nodes = [
+      { id: 'machine_a', label: 'Node A: Core' },
+      { id: 'machine_b', label: 'Node B: Web' },
+      { id: 'machine_c', label: 'Node C: Data' }
+    ]
+    
+    const dockWidth = 600
+    const dockHeight = 50
+    const startX = (sceneWidth - dockWidth) / 2
+    const startY = sceneHeight - 60
+
+    // Subtle background for the dock area
+    const bg = new Graphics()
+    bg.roundRect(0, 0, dockWidth, dockHeight, 25)
+      .fill({ color: 0xffffff, alpha: 0.6 })
+      .stroke({ width: 1, color: 0xffffff, alpha: 0.8 })
+    
+    bg.x = startX
+    bg.y = startY
+    dock.addChild(bg)
+
+    let activeNodeId = 'machine_a'
+    const tabs: Container[] = []
+
+    function renderTabs() {
+      tabs.forEach(t => t.destroy())
+      tabs.length = 0
+      
+      const tabWidth = (dockWidth - 20) / nodes.length
+      
+      nodes.forEach((node, index) => {
+        const tab = new Container()
+        const isActive = node.id === activeNodeId
+        const tBg = new Graphics()
+        
+        tBg.roundRect(0, 0, tabWidth - 10, dockHeight - 12, 18)
+           .fill({ color: isActive ? 0xffffff : 0x000000, alpha: isActive ? 1 : 0.05 })
+           
+        if (isActive) {
+           tBg.stroke({ width: 1, color: 0x2f6fed, alpha: 0.4 })
+        }
+
+        const text = new Text({
+          text: node.label,
+          style: {
+            fill: isActive ? '#2f6fed' : '#666666',
+            fontFamily: 'Arial, Helvetica, sans-serif',
+            fontSize: 14,
+            fontWeight: isActive ? '700' : '500'
+          },
+        })
+        text.anchor.set(0.5)
+        text.x = (tabWidth - 10) / 2
+        text.y = (dockHeight - 12) / 2
+
+        tab.addChild(tBg, text)
+        tab.x = startX + 10 + index * tabWidth
+        tab.y = startY + 6
+        
+        tab.eventMode = 'static'
+        tab.cursor = 'pointer'
+        
+        tab.on('pointerover', () => {
+          if (!isActive) tBg.clear().roundRect(0, 0, tabWidth - 10, dockHeight - 12, 18).fill({ color: 0x000000, alpha: 0.1 })
+        })
+        tab.on('pointerout', () => {
+          if (!isActive) tBg.clear().roundRect(0, 0, tabWidth - 10, dockHeight - 12, 18).fill({ color: 0x000000, alpha: 0.05 })
+        })
+        
+        tab.on('pointertap', (e: FederatedPointerEvent) => {
+          e.stopPropagation()
+          if (node.id !== activeNodeId) {
+            activeNodeId = node.id
+            renderTabs()
+            onSwitchMachine?.(node.id)
+          }
+        })
+        
+        tabs.push(tab)
+        dock.addChild(tab)
+      })
+    }
+
+    renderTabs()
+    return dock
+  }
+
   function layoutScene(scene: SceneController, width: number, height: number): void {
     if (width <= 0 || height <= 0) {
       return
@@ -481,6 +571,11 @@ export function useScene({ gui, onLoadProgress, spriteFactory }: SceneFactoryOpt
     }
 
     viewport.addChild(content)
+    
+    // Add the node dock UI to the viewport
+    const nodeDock = createMachineDock()
+    viewport.addChild(nodeDock)
+    
     root.addChild(viewport)
     root.addChild(infoPanel.container)
     root.eventMode = 'static'

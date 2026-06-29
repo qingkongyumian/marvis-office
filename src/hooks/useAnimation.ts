@@ -75,14 +75,16 @@ export function useAnimation(officeOrchestrator: OfficeOrchestrator) {
         container.y = from.y + (point.y - from.y) * eased
 
         if (progress < 1) {
-          window.requestAnimationFrame(tick)
+          if (!isStopped) window.requestAnimationFrame(tick)
+          else resolve()
           return
         }
 
         resolve()
       }
 
-      window.requestAnimationFrame(tick)
+      if (!isStopped) window.requestAnimationFrame(tick)
+      else resolve()
     })
   }
 
@@ -254,6 +256,7 @@ export function useAnimation(officeOrchestrator: OfficeOrchestrator) {
   }
 
   async function init(): Promise<void> {
+    isStopped = false
     await parallel(
       // 默认等待
       () => workstation.main.person.play('standby'),

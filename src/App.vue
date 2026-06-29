@@ -52,10 +52,47 @@ onMounted(async () => {
 
   const debugGui = gui ?? undefined
   const spriteFactory = useSprite({ debugBoundsColor: debugSpriteBoundsColor, gui: debugGui })
+  
+  async function switchMachine(machineId: string) {
+    if (!app) return;
+    isLoading.value = true;
+    setLoadingProgress(0);
+    animationController?.stop();
+    app.ticker.stop();
+    
+    // Smoothly animate the loading progress over ~800ms
+    await new Promise<void>((resolve) => {
+      const startTime = performance.now();
+      const duration = 800;
+      
+      function tick(now: number) {
+        const elapsed = now - startTime;
+        const rawProgress = Math.min(elapsed / duration, 1);
+        // Easing function (easeOutQuad)
+        const progress = rawProgress * (2 - rawProgress);
+        
+        setLoadingProgress(progress * 100);
+        
+        if (rawProgress < 1) {
+          window.requestAnimationFrame(tick);
+        } else {
+          resolve();
+        }
+      }
+      window.requestAnimationFrame(tick);
+    });
+    
+    app.ticker.start();
+    await animationController?.init();
+    await wait(200); // Give it a tiny pause at 100% before disappearing
+    isLoading.value = false;
+  }
+
   const { createScene, layoutScene } = useScene({
     gui: debugGui,
     spriteFactory,
     onLoadProgress: (progress) => setLoadingProgress(12 + progress * 70),
+    onSwitchMachine: switchMachine,
   })
 
   app = new Application()
