@@ -11,9 +11,6 @@ import { useActionTextures } from './useActionTextures'
 import { type OfficeOrchestrator, useOfficeOrchestrator } from './useOfficeOrchestrator'
 import { type SpriteFactory } from './useSprite'
 import { useWorkstation } from './useWorkstation'
-import { useKanban } from './useKanban'
-import { useMulticaSync } from './useMulticaSync'
-import { watch } from 'vue'
 
 const viewportPadding = 0.98
 const coordinateGridSize = 100
@@ -481,7 +478,7 @@ export function useScene({ gui, onLoadProgress, onSwitchMachine, spriteFactory }
     layoutWidth = width
     layoutHeight = height
 
-    const scale = Math.min(width / sceneWidth, height / sceneHeight) * viewportPadding
+    const scale = Math.min(width / sceneWidth, height / sceneHeight) * 0.98
 
     scene.viewport.pivot.set(sceneWidth / 2, sceneHeight / 2)
     scene.viewport.scale.set(scale)
@@ -512,7 +509,6 @@ export function useScene({ gui, onLoadProgress, onSwitchMachine, spriteFactory }
     const viewport = new Container()
     const content = new Container()
     const sceneryLayer = new Container()
-    const kanbanLayer = new Container()
     const workstationLayer = new Container()
     const personLayer = new Container()
     const chairLayer = new Container()
@@ -559,20 +555,7 @@ export function useScene({ gui, onLoadProgress, onSwitchMachine, spriteFactory }
     sceneryLayer.addChild(spriteFactory.createSprite(textures, { name: 'treadmill.png', x: 0, y: 290, scale: 1 }))
     sceneryLayer.addChild(spriteFactory.createSprite(textures, { name: 'toilet.png', x: 0, y: 584, scale: 1 }))
     
-    // Create and position Kanban board
-    const { createKanbanBoard } = useKanban()
-    const kanbanBoard = createKanbanBoard()
-    kanbanBoard.container.x = sceneWidth / 2 - 300 // Centered (board is 600px wide)
-    kanbanBoard.container.y = 20
-    kanbanLayer.addChild(kanbanBoard.container)
-
-    // Sync with Multica Issues
-    const { issues } = useMulticaSync()
-    watch(issues, (newIssues) => {
-      kanbanBoard.updateIssues(newIssues)
-    }, { immediate: true, deep: true })
-
-    content.addChild(sceneryLayer, kanbanLayer, workstationLayer, personLayer, chairLayer, effectLayer)
+    content.addChild(sceneryLayer, workstationLayer, personLayer, chairLayer, effectLayer)
 
     Object.values(workstations).forEach((workstation) => {
       bindRoleInfo(workstation.desk, workstation.roleProfile, infoPanel)

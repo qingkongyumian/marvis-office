@@ -1,5 +1,10 @@
 import { ref, onMounted, onUnmounted } from 'vue'
-import { type KanbanIssue } from './useKanban'
+export interface KanbanIssue {
+  id: string
+  title: string
+  status: 'todo' | 'in_progress' | 'done' | 'blocked'
+  assignee?: string
+}
 
 export function useMulticaSync() {
   const issues = ref<KanbanIssue[]>([])

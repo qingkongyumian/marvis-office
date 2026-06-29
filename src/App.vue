@@ -6,10 +6,13 @@ import pageLoadingUrl from './assets/img/page-loading.webp'
 import { useAnimation } from './hooks/useAnimation'
 import { useScene } from './hooks/useScene'
 import { useSprite } from './hooks/useSprite'
+import { useMulticaSync } from './hooks/useMulticaSync'
 
 const pixiRoot = ref<HTMLDivElement | null>(null)
 const loadingProgress = ref(0)
 const isLoading = ref(true)
+const isSidebarOpen = ref(false)
+const { issues } = useMulticaSync()
 
 let app: Application | null = null
 let resizeHandler: (() => void) | null = null
@@ -154,13 +157,429 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="app-panel">
-    <div ref="pixiRoot" class="pixi-panel"></div>
-    <div v-if="isLoading" class="page-loading" role="status" aria-label="Loading scene">
-      <img class="page-loading__image" :src="pageLoadingUrl" alt="" />
-      <div class="page-loading__bar" aria-hidden="true">
-        <div class="page-loading__progress" :style="{ width: `${loadingProgress}%` }"></div>
+  <div class="drvis-container">
+    <!-- Left Panel: Fullscreen PixiJS Scene -->
+    <main class="app-panel">
+      <div ref="pixiRoot" class="pixi-panel"></div>
+      <div v-if="isLoading" class="page-loading" role="status" aria-label="Loading scene">
+        <img class="page-loading__image" :src="pageLoadingUrl" alt="" />
+        <div class="page-loading__bar" aria-hidden="true">
+          <div class="page-loading__progress" :style="{ width: `${loadingProgress}%` }"></div>
+        </div>
       </div>
-    </div>
-  </main>
+    </main>
+
+    <!-- Sidebar Toggle Button -->
+    <button class="sidebar-toggle" @click="isSidebarOpen = !isSidebarOpen" :class="{ 'is-open': isSidebarOpen }">
+      <svg v-if="!isSidebarOpen" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+      <svg v-else xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+    </button>
+
+    <!-- Right Panel: The Dashboard Drawer -->
+    <aside class="drvis-sidebar" :class="{ 'is-open': isSidebarOpen }">
+      <!-- Header inside sidebar -->
+      <header class="drvis-sidebar-header">
+        <h1>Marvis 办公室</h1>
+        <div class="status-badge">在线</div>
+      </header>
+      <!-- Input Area -->
+      <div class="input-section">
+        <textarea class="task-input" placeholder="请整理当前项目并给出后续开发建议"></textarea>
+        <div class="button-group">
+          <button class="btn">启动真实任务</button>
+          <button class="btn">启动模拟任务</button>
+          <button class="btn btn-outline">重置</button>
+        </div>
+        <div class="status-text">已有任务执行中，请稍后再试</div>
+      </div>
+
+      <!-- Stats Area -->
+      <div class="stats-section">
+        <div class="stat-card">
+          <div class="stat-title">今日消耗</div>
+          <div class="stat-value">0 <span class="stat-unit">Token</span></div>
+        </div>
+        <div class="stat-card stat-card-green">
+          <div class="stat-title">剩余额度</div>
+          <div class="stat-value">10,000,000 <span class="stat-unit">Token</span></div>
+        </div>
+      </div>
+      <div class="progress-bar-container">
+        <div class="progress-labels">
+          <span>日上限 10,000,000</span>
+          <span>已用 0.00%</span>
+        </div>
+        <div class="progress-track"><div class="progress-fill"></div></div>
+      </div>
+
+      <!-- Task Counters -->
+      <div class="counters-section">
+        <div class="counter-box">
+          <div class="counter-num">{{ issues.filter(i => i.status === 'in_progress').length }}</div>
+          <div class="counter-label">进行中</div>
+        </div>
+        <div class="counter-box">
+          <div class="counter-num">{{ issues.filter(i => i.status === 'done').length }}</div>
+          <div class="counter-label">已完成</div>
+        </div>
+        <div class="counter-box">
+          <div class="counter-num">{{ issues.length }}</div>
+          <div class="counter-label">总计</div>
+        </div>
+      </div>
+
+      <!-- Task Logs -->
+      <div class="logs-section">
+        <h3>任务日志</h3>
+        <div class="log-list">
+          <div v-for="issue in issues.slice().reverse()" :key="issue.id" class="log-item">
+            <span class="log-agent">[{{ issue.assignee || 'System' }}]</span>
+            <span class="log-action" :class="issue.status">{{ issue.status }}</span>
+            <span class="log-desc">{{ issue.title }}</span>
+          </div>
+          <div v-if="issues.length === 0" class="log-empty">暂无任务日志</div>
+        </div>
+      </div>
+    </aside>
+  </div>
 </template>
+
+<style scoped>
+/* Base Styles for Drvis Layout */
+.drvis-container {
+  width: 100vw;
+  height: 100vh;
+  background-color: #f7f7f7;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  overflow: hidden;
+  position: relative;
+}
+
+/* Sidebar Header */
+.drvis-sidebar-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  position: relative;
+  background: #1f2937;
+  padding: 16px 20px;
+  border-radius: 8px;
+  box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+}
+
+.drvis-sidebar-header h1 {
+  color: #ffffff;
+  margin: 0;
+  font-size: 18px;
+  font-weight: bold;
+}
+
+.status-badge {
+  background: #10b981;
+  color: white;
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-weight: bold;
+  font-size: 11px;
+}
+
+/* Fullscreen Left Panel */
+.app-panel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 10;
+}
+
+.pixi-panel {
+  width: 100%;
+  height: 100%;
+}
+
+/* Sidebar Toggle Button */
+.sidebar-toggle {
+  position: absolute;
+  right: 24px;
+  top: 24px;
+  width: 48px;
+  height: 48px;
+  border-radius: 24px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+  z-index: 30;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #1f2937;
+  transition: all 0.2s ease-in-out;
+}
+
+.sidebar-toggle:hover {
+  background: #f3f4f6;
+  transform: scale(1.05);
+}
+
+.sidebar-toggle.is-open {
+  right: 344px; /* 320px sidebar + 24px margin */
+}
+
+/* Right Sidebar Drawer */
+.drvis-sidebar {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 320px;
+  height: 100vh;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  padding: 24px 16px;
+  box-sizing: border-box;
+  gap: 16px;
+  border-left: 1px solid #e2e8f0;
+  z-index: 25;
+  transform: translateX(100%);
+  transition: transform 0.2s ease-in-out;
+  overflow-y: auto;
+}
+
+.drvis-sidebar.is-open {
+  transform: translateX(0);
+}
+
+/* Input Section */
+.input-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.task-input {
+  width: 100%;
+  height: 60px;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 8px;
+  resize: none;
+  font-family: inherit;
+  font-size: 12px;
+  box-sizing: border-box;
+  outline: none;
+}
+
+.task-input:focus {
+  border-color: #10b981;
+}
+
+.button-group {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn {
+  flex: 1;
+  padding: 6px 8px;
+  border: 1px solid #e2e8f0;
+  border-radius: 4px;
+  background: #ffffff;
+  cursor: pointer;
+  font-weight: 500;
+  font-size: 12px;
+  color: #374151;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+
+.btn:hover { background: #f9fafb; }
+.btn-outline { background: #f3f4f6; border-color: transparent; }
+
+.status-text {
+  color: #10b981;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* Stats Section */
+.stats-section {
+  display: flex;
+  gap: 8px;
+}
+
+.stat-card {
+  flex: 1;
+  background: #ffffff;
+  padding: 12px;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+}
+
+.stat-card-green {
+  border-color: #10b981;
+}
+
+.stat-title {
+  color: #6b7280;
+  font-size: 11px;
+  margin-bottom: 4px;
+}
+
+.stat-value {
+  font-size: 18px;
+  font-weight: bold;
+  color: #1f2937;
+}
+
+.stat-card-green .stat-value {
+  color: #10b981;
+}
+
+.stat-unit {
+  font-size: 10px;
+  color: #9ca3af;
+  font-weight: normal;
+}
+
+/* Progress */
+.progress-bar-container {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.progress-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: #9ca3af;
+}
+
+.progress-track {
+  height: 4px;
+  background: #e5e7eb;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  width: 0%;
+  height: 100%;
+  background: #10b981;
+}
+
+/* Counters */
+.counters-section {
+  display: flex;
+  background: #ffffff;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+  padding: 12px 0;
+}
+
+.counter-box {
+  flex: 1;
+  text-align: center;
+  border-right: 1px solid #e2e8f0;
+}
+
+.counter-box:last-child { border-right: none; }
+
+.counter-num {
+  font-size: 18px;
+  font-weight: bold;
+  color: #1f2937;
+}
+
+.counter-label {
+  font-size: 11px;
+  color: #6b7280;
+  margin-top: 2px;
+}
+
+/* Logs */
+.logs-section {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.logs-section h3 {
+  font-size: 14px;
+  margin: 0 0 8px 0;
+  color: #1f2937;
+}
+
+.log-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-right: 4px;
+}
+
+.log-item {
+  background: #ffffff;
+  padding: 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  border: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.log-empty {
+  text-align: center;
+  color: #9ca3af;
+  padding: 20px 0;
+  font-size: 12px;
+}
+
+.log-agent {
+  font-weight: 600;
+  color: #4b5563;
+}
+
+.log-action {
+  font-weight: 500;
+  display: inline-block;
+  padding: 2px 4px;
+  border-radius: 2px;
+  font-size: 10px;
+  width: fit-content;
+}
+
+.log-action.done { background: #d1fae5; color: #065f46; }
+.log-action.in_progress { background: #dbeafe; color: #1e40af; }
+.log-action.todo { background: #f3f4f6; color: #374151; }
+
+.log-desc {
+  color: #6b7280;
+  line-height: 1.4;
+}
+
+/* Original Loading Styles */
+.page-loading {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: #f7f7f7;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+}
+.page-loading__image { width: 120px; height: 120px; margin-bottom: 20px; }
+.page-loading__bar { width: 200px; height: 4px; background: #e5e7eb; border-radius: 2px; overflow: hidden; }
+.page-loading__progress { height: 100%; background: #3b82f6; transition: width 0.3s ease; }
+</style>
