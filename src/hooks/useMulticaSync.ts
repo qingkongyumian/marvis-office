@@ -6,7 +6,7 @@ export interface KanbanIssue {
   assignee?: string
 }
 
-export function useMulticaSync() {
+export function useMulticaSync(onIssueEvent?: (issue: KanbanIssue, eventName: string) => void) {
   const issues = ref<KanbanIssue[]>([])
   const ws = ref<WebSocket | null>(null)
   
@@ -66,6 +66,10 @@ export function useMulticaSync() {
       issues.value = issues.value.filter(i => i.id !== issue.id)
     }
     
+    if (onIssueEvent) {
+      onIssueEvent(issue, payload.event)
+    }
+    
     // Trigger reactivity manually if needed, or vue ref array handles it
     issues.value = [...issues.value]
   }
@@ -79,11 +83,25 @@ export function useMulticaSync() {
   }
 
   // Initial Mock Data removed since real data is flowing
-  function loadMockData() {
-    issues.value = []
+  async function loadInitialData() {
+    try {
+      const res = await fetch('http://localhost:8081/api/v1/issues')
+      const data = await res.json()
+      if (Array.isArray(data)) {
+        issues.value = data.map(item => ({
+          id: item.id || String(Date.now()),
+          title: item.title || 'Untitled Issue',
+          status: mapStatus(item.status),
+          assignee: item.assignee_id
+        }))
+      }
+    } catch (e) {
+      console.error('[Multica Sync] Error loading initial data:', e)
+    }
   }
 
   onMounted(() => {
+    loadInitialData()
     connect() // Connect to live WS
   })
 

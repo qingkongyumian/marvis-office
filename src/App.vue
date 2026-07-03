@@ -12,13 +12,48 @@ const pixiRoot = ref<HTMLDivElement | null>(null)
 const loadingProgress = ref(0)
 const isLoading = ref(true)
 const isSidebarOpen = ref(false)
-const { issues } = useMulticaSync()
-
+const isRestarting = ref(false)
+const showLogsModal = ref(false)
+const daemonLogs = ref('')
 let app: Application | null = null
 let resizeHandler: (() => void) | null = null
 let resizeObserver: ResizeObserver | null = null
 let gui: GUI | null = null
 let animationController: ReturnType<typeof useAnimation> | null = null
+let globalScene: ReturnType<typeof useScene>['createScene'] extends (...args: any[]) => Promise<infer U> ? U : any;
+
+const { issues } = useMulticaSync((issue, eventName) => {
+  if (globalScene && issue.status === 'in_progress') {
+    // 强制触发打字动画
+    globalScene.officeOrchestrator.workstation.main.person.play('working')
+    globalScene.officeOrchestrator.workstation.main.screen.play('fc_screen_working_main')
+  } else if (globalScene && issue.status === 'done') {
+    globalScene.officeOrchestrator.workstation.main.person.play('sleeping')
+  }
+})
+
+async function restartDaemon() {
+  try {
+    isRestarting.value = true
+    await fetch('http://localhost:8081/api/v1/daemon/restart', { method: 'POST' })
+    alert('Daemon 重启成功！')
+  } catch (e) {
+    alert('重启失败: ' + String(e))
+  } finally {
+    isRestarting.value = false
+  }
+}
+
+async function showDaemonLogs() {
+  try {
+    const res = await fetch('http://localhost:8081/api/v1/daemon/logs')
+    daemonLogs.value = await res.text()
+    showLogsModal.value = true
+  } catch (e) {
+    alert('获取日志失败: ' + String(e))
+  }
+}
+
 const debugSpriteBoundsColor = 0x8fb8ff
 
 function isDebugEnabled(): boolean {
@@ -112,6 +147,7 @@ onMounted(async () => {
   mountNode.appendChild(app.canvas)
 
   const scene = await createScene()
+  globalScene = scene
   animationController = useAnimation(scene.officeOrchestrator)
 
   await animationController.init()
@@ -193,6 +229,17 @@ onBeforeUnmount(() => {
         <div class="status-text">已有任务执行中，请稍后再试</div>
       </div>
 
+      <!-- Daemon Control Area -->
+      <div class="daemon-section" style="padding: 16px;">
+        <h3 style="margin-bottom: 8px; color: #fff;">运行时控制台 (Daemon)</h3>
+        <div class="button-group" style="display: flex; gap: 8px;">
+          <button class="btn" style="background: #eab308; color: #000;" @click="restartDaemon" :disabled="isRestarting">
+            {{ isRestarting ? '重启中...' : '重启运行时' }}
+          </button>
+          <button class="btn btn-outline" @click="showDaemonLogs">查看运行日志</button>
+        </div>
+      </div>
+
       <!-- Stats Area -->
       <div class="stats-section">
         <div class="stat-card">
@@ -241,8 +288,73 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </aside>
+
+    <!-- Logs Modal -->
+    <div v-if="showLogsModal" class="logs-modal" @click="showLogsModal = false">
+      <div class="logs-modal-content" @click.stop>
+        <div class="logs-modal-header">
+          <h3>Daemon 运行日志</h3>
+          <button class="close-btn" @click="showLogsModal = false">×</button>
+        </div>
+        <pre class="logs-modal-body">{{ daemonLogs }}</pre>
+      </div>
+    </div>
   </div>
 </template>
+
+<style>
+/* ... existing styles ... */
+.logs-modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background: rgba(0, 0, 0, 0.6);
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.logs-modal-content {
+  background: #1e1e1e;
+  border: 1px solid #333;
+  border-radius: 8px;
+  width: 80%;
+  max-width: 800px;
+  height: 70vh;
+  display: flex;
+  flex-direction: column;
+}
+.logs-modal-header {
+  padding: 16px;
+  border-bottom: 1px solid #333;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: #fff;
+}
+.close-btn {
+  background: none;
+  border: none;
+  color: #888;
+  font-size: 24px;
+  cursor: pointer;
+}
+.close-btn:hover {
+  color: #fff;
+}
+.logs-modal-body {
+  padding: 16px;
+  overflow-y: auto;
+  color: #a3e635;
+  font-family: monospace;
+  font-size: 14px;
+  flex: 1;
+  margin: 0;
+  white-space: pre-wrap;
+}
+</style>
 
 <style scoped>
 /* Base Styles for Drvis Layout */
